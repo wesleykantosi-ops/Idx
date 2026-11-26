@@ -1,0 +1,161 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IDX Hosting Dashboard</title>
+<style>
+:root{--blue:#2457d6;--orange:#f28c28;--ink:#111827;
+--muted:#64748b;--line:#e5e7eb;--soft:#f5f8ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.55 Arial,sans-serif}
+header{border-bottom:1px solid var(--line);padding:16px 5%;
+display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:800;font-size:21px}.logo b{background:var(--blue);
+color:#fff;padding:8px;border-radius:9px}
+main{max-width:1120px;margin:32px auto;padding:0 18px}
+h1{font-size:30px;margin:0 0 4px}.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}
+.card,.panel{border:1px solid var(--line);border-radius:14px;padding:18px;background:#fff}
+.stat{font-size:27px;font-weight:800}
+label{display:block;font-weight:700;margin:13px 0 6px}
+input,textarea{width:100%;padding:12px;border:1px solid #cbd5e1;
+border-radius:9px;font:inherit}
+textarea{min-height:180px;font-family:monospace}
+button,.button{border:0;border-radius:9px;background:var(--blue);
+color:#fff;padding:11px 15px;font-weight:700;cursor:pointer}
+button.orange{background:var(--orange);color:#111}
+button.light{background:#edf3ff;color:var(--blue)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.site{border-top:1px solid var(--line);padding:15px 0}
+.status{font-size:12px;font-weight:700;color:#15803d}
+.status.stopped{color:#b45309}
+#preview{width:100%;height:280px;border:1px solid var(--line);
+border-radius:10px;margin-top:12px}
+#notice{background:var(--soft);padding:12px;border-radius:9px;margin-top:12px}
+footer{text-align:center;color:var(--muted);padding:30px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}header{padding:14px}}
+</style>
+</head>
+<body>
+<header><div class="logo"><b>IDX</b> Hosting</div>
+<span class="muted">Administrator dashboard</span></header>
+<main>
+<h1>Website dashboard</h1>
+<div class="muted">Create, publish and manage hosted websites.</div>
+<section class="grid">
+<div class="card"><div class="muted">Total websites</div><div class="stat" id="total">0</div></div>
+<div class="card"><div class="muted">Live websites</div><div class="stat" id="live">0</div></div>
+<div class="card"><div class="muted">Suspended</div><div class="stat" id="stopped">0</div></div>
+</section>
+<section class="panel">
+<h2>Create a website</h2>
+<label for="siteName">Website name</label>
+<input id="siteName" placeholder="My Business Website">
+<label for="slug">Choose subdomain</label>
+<div style="display:flex;gap:8px;align-items:center">
+<input id="slug" placeholder="business"><strong id="suffix">.your-domain</strong>
+</div>
+<p class="muted">Root domain is supplied by platform configuration.</p>
+<label for="html">Paste HTML</label>
+<textarea id="html" placeholder="<!doctype html> ..."></textarea>
+<div class="actions">
+<button onclick="previewHTML()">Preview</button>
+<button class="light" onclick="showURL()">Check address</button>
+<button class="orange" onclick="addDemo()">Add to list (demo)</button>
+</div>
+<div id="notice" class="muted">Preview and demo actions run only in this browser.</div>
+<iframe id="preview" title="HTML preview" sandbox="allow-scripts"></iframe>
+</section>
+<section class="panel" style="margin-top:20px">
+<h2>Created websites</h2><div id="sites"><p class="muted">No websites yet.</p></div>
+</section>
+</main>
+<footer>IDX Hosting · Developed by IDX Studios</footer>
+<script>
+/* Production: load this setting from GET /api/config.
+Examples: idx.com, idx.xyz, idx.online, idx.site, idx.co.zw */
+let HOSTING_ROOT_DOMAIN = "idx.xyz";
+
+function setRootDomain(domain){
+HOSTING_ROOT_DOMAIN = String(domain||"").toLowerCase()
+.replace(/^https?:\/\//,"").replace(/\/.*$/,"").replace(/^www\./,"");
+document.getElementById("suffix").textContent="."+HOSTING_ROOT_DOMAIN;
+}
+
+function slugify(v){return String(v).toLowerCase().trim()
+.replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"");}
+
+function hostname(){
+const s=slugify(document.getElementById("slug").value);
+if(!s||s.length>63)throw Error("Enter a valid subdomain label.");
+return s+"."+HOSTING_ROOT_DOMAIN;
+}
+
+function showURL(){
+try{document.getElementById("notice").textContent=
+"Suggested address: https://"+hostname()+
+". Real DNS, routing and SSL must be configured by the backend.";}
+catch(e){alert(e.message);}
+}
+
+function previewHTML(){
+const html=document.getElementById("html").value;
+if(!html.trim()){alert("Paste HTML first.");return;}
+document.getElementById("preview").srcdoc=html;
+}
+
+let sites=[]; // Demo only. Production list must come from GET /api/sites.
+
+function render(){
+document.getElementById("total").textContent=sites.length;
+document.getElementById("live").textContent=sites.filter(x=>x.status==="Live").length;
+document.getElementById("stopped").textContent=sites.filter(x=>x.status==="Suspended").length;
+const box=document.getElementById("sites");box.innerHTML="";
+if(!sites.length){box.textContent="No websites yet.";return;}
+sites.forEach((x,i)=>{
+const row=document.createElement("div");row.className="site";
+const name=document.createElement("strong");name.textContent=x.name;
+const url=document.createElement("div");url.textContent="https://"+x.hostname;
+const state=document.createElement("div");state.className="status";
+state.textContent=x.status;
+const action=document.createElement("button");action.className="light";
+action.textContent=x.status==="Live"?"Stop website":"Restore (demo)";
+action.onclick=()=>toggle(i);
+row.append(name,url,state,action);box.append(row);
+});
+}
+
+function addDemo(){
+const name=document.getElementById("siteName").value.trim();
+if(!name){alert("Enter a website name.");return;}
+let host;try{host=hostname();}catch(e){alert(e.message);return;}
+if(sites.some(x=>x.hostname===host)){alert("Subdomain already used in demo.");return;}
+sites.push({name,hostname:host,status:"Live"});render();
+document.getElementById("notice").textContent=
+"Demo list only. Real publishing requires backend deployment.";
+}
+
+function toggle(i){
+const s=sites[i];
+if(s.status==="Live"){
+const reason=prompt("Suspension reason (maintenance, payment issue, security review, etc.):");
+if(reason===null)return;
+s.status="Suspended";s.reason=reason||"Temporarily unavailable";
+alert("Demo only. Production router must serve the IDX suspension page.");
+}else{s.status="Live";s.reason="";}
+render();
+}
+
+/* Production startup example:
+fetch("/api/config").then(r=>r.json())
+.then(c=>setRootDomain(c.hostingRootDomain));
+fetch("/api/sites").then(r=>r.json()).then(loadRealSites);
+All write actions must call protected backend endpoints. */
+
+setRootDomain(HOSTING_ROOT_DOMAIN);
+render();
+</script>
+</body>
+</html>
